@@ -1155,8 +1155,25 @@ def straight_solution(S, E):
             "ext": (abs(E[0] - S[0]), abs(E[1] - S[1])), "points": [S, E]}
 
 
+def bendable(sol):
+    """水平・垂直のまっすぐな線を、同じ見た目の折れ線の部品に替える。
+
+    直線の部品のままだと、人が図形を動かしたときに矢印が斜めになる。折れ線なら直角に曲がって付いてくる。
+    """
+    (x1, y1), (x2, y2) = sol["points"][0], sol["points"][-1]
+    dx, dy = x2 - x1, y2 - y1
+    if sol["prst"] != "straightConnector1" or min(abs(dx), abs(dy)) > 1e-4:
+        return sol
+    length = max(abs(dx), abs(dy))
+    rot = (0 if dx > 0 else 180) if abs(dx) > abs(dy) else (90 if dy > 0 else 270)
+    return {**sol, "prst": "bentConnector3", "adj": 50000, "rot": rot, "flipH": False, "flipV": False,
+            "off": ((x1 + x2 - length) / 2, (y1 + y2) / 2), "ext": (length, 0)}
+
+
 def add_connector(slide, sol, st, start=None, end=None, head=False, tail=True, color=None,
                   dash=None, width=0.75, name=None):
+    if start is not None and end is not None:
+        sol = bendable(sol)
     cxn = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 0, 0, emu(0.1), emu(0.1))
     strip_style(cxn)
     if name:
@@ -1351,7 +1368,7 @@ def check_page(chk: Checker, page, boxes, edge_paths, L: Layout, st, extra_rects
         if bx:
             return bx.attach or rid
         pre, _, rest = rid.partition(":")
-        if pre in ("text", "handoff", "mail", "crud"):
+        if pre in ("text", "handoff", "mail", "crud", "label"):
             return "線:" + rest
         return pre
     for i, a in enumerate(ids):
@@ -1359,6 +1376,8 @@ def check_page(chk: Checker, page, boxes, edge_paths, L: Layout, st, extra_rects
             owner_a, owner_b = _owner(a), _owner(b)
             if owner_a in (b, owner_b) or owner_b == a:
                 continue  # 添付帳票・タグ・バッジは親と重なってよい
+            if any(x.startswith(f"label:{y}→") for x, y in ((a, b), (b, a))):
+                continue  # 分岐ラベルは、自分の判断のすぐ外に置く
             if _rects_overlap(rects[a], rects[b], pad=0.03):
                 chk.warn(f"図形が重なっている/近すぎる: {a} と {b}")
     # 3. 線が他の図形を突き抜けていないか
@@ -1604,11 +1623,14 @@ def draw_node(slide, n, L: Layout, st, lane_by_id, extra_rects) -> Box:
     # 実行するシステム名（自動処理・端末操作の左上に小さく）
     if n.get("sys"):
         tw, th = _text_size(n["sys"], st["badge_font_pt"])
-        add_label(slide, cx - w / 2, cy - h / 2 - th - 0.005, tw + 0.04, th, n["sys"], st,
+        sx = cx - w / 2
+        if kind == "decision":  # ひし形の上の頂点から出る線と、その右の分岐ラベルを避けて左に寄せる
+            sx = min(sx, cx - 0.05 - tw - 0.04)
+        add_label(slide, sx, cy - h / 2 - th - 0.005, tw + 0.04, th, n["sys"], st,
                   st["badge_font_pt"], f"システム名:{n['id']}", color=st["system_color"],
                   align="left")
-        extra_rects[f"{n['id']}:sys"] = (cx - w / 2, cy - h / 2 - th - 0.005,
-                                         cx - w / 2 + tw + 0.04, cy - h / 2 - 0.005)
+        extra_rects[f"{n['id']}:sys"] = (sx, cy - h / 2 - th - 0.005,
+                                         sx + tw + 0.04, cy - h / 2 - 0.005)
 
     # 要確認マーク（仮置き・推測した箇所）
     if n.get("check"):
@@ -2154,7 +2176,8 @@ def render_page(prs, page, st, chk: Checker):
                           align="right" if left_side else "left")
                 extra_rects[f"handoff:{tag}"] = (lx, my - th / 2, lx + tw + 0.05, my + th / 2)
         if e.get("label"):
-            # 判断の出口ラベル。始点のすぐ外側（横向きなら線の上、縦向きなら線の左）に置く
+            # 判断の出口ラベル。始点のすぐ外側（横向きなら線の上、縦向きなら線の左）に置く。
+            # ほかの文字や図形にかかるときだけ、線の反対側に置く
             tw, th = _text_size(e["label"], st["edge_label_pt"])
             lw, lh = tw + 0.04, th
             if ds[0] != 0:
@@ -2163,8 +2186,16 @@ def render_page(prs, page, st, chk: Checker):
             else:
                 lx = S[0] - lw - 0.02
                 ly = S[1] + ds[1] * (0.03 + lh / 2) - lh / 2
+            occupied = [(b2.left, b2.top, b2.right, b2.bottom)
+                        for b2 in boxes.values()] + list(extra_rects.values())
+            other = (lx, S[1] + 0.01) if ds[0] != 0 else (S[0] + 0.02, ly)
+            here, there = (sum(_rects_overlap((x, y, x + lw, y + lh), o, 0.0) for o in occupied)
+                           for x, y in ((lx, ly), other))
+            if there < here:
+                lx, ly = other
             add_label(slide, lx, ly, lw, lh, e["label"], st, st["edge_label_pt"],
                       f"分岐ラベル:{tag}")
+            extra_rects[f"label:{tag}"] = (lx, ly, lx + lw, ly + lh)
     for n in page["nodes"]:
         if n.get("uses"):
             for u in n["uses"]:

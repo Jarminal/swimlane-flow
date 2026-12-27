@@ -4,6 +4,12 @@
 
 IT・業務コンサルティング会社の[株式会社Jarminal](https://www.jarminal.com/)が作り、公開しています。「担当が変わるとき、受け手はどう知るのか」「入口は1つだけか」といった、業務整理で抜けやすい点を AI が先に聞きます。
 
+![チャットで質問に答えると業務フロー図ができ、PowerPoint で箱を動かすと矢印も付いてくる様子](docs/demo.gif)
+
+*業務は架空です。やりとりは実際の応答を短くまとめ、待ち時間を省いています。*
+
+記号や書き方の見本です。
+
 ![手本の図（架空の会社の「資料請求から提案まで」）](docs/example.png)
 
 **[この図の PowerPoint をダウンロード](https://github.com/Jarminal/swimlane-flow/releases/latest/download/lead-to-proposal.pptx)** して、図形を動かしてみてください。矢印が付いてきます。
@@ -34,7 +40,7 @@ npx skills add Jarminal/swimlane-flow
 |---|---|
 | Claude Code | 動作確認済み |
 | Codex | 動作確認済み |
-| Antigravity | 未確認 |
+| Antigravity | 動作確認済み |
 
 - Python 3.10 以上が必要です。`uv` があれば、依存する python-pptx と PyYAML は自動で入ります。`uv` がなければ `pip install python-pptx pyyaml` で入れてください。
 - 生成した図を PNG にして確認するには、Windows と PowerPoint が必要です（`scripts/render.ps1`）。ほかの環境でも pptx の生成と自動の検査はできます。
@@ -122,4 +128,4 @@ How it works:
 3. It writes a YAML spec.
 4. It generates the `.pptx` with `scripts/swimlane.py`, which also checks layout and notation automatically.
 
-Every shape is a native PowerPoint object (tables, glued connectors, named shapes), so the diagram stays editable. It follows the standard Agent Skills format and has been tested with Claude Code and Codex. It should also work with Antigravity (not yet verified). The skill's instructions and messages are in Japanese. MIT License.
+Every shape is a native PowerPoint object (tables, glued connectors, named shapes), so the diagram stays editable. It follows the standard Agent Skills format and has been tested with Claude Code, Codex and Antigravity. The skill's instructions and messages are in Japanese. MIT License.
