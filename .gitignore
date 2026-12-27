@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+# 生成物（手本の画像は docs/example.png に置く）
+*.pptx
+*_png/
+build/
+dist/
+*.egg-info/

@@ -1,0 +1,78 @@
+# 手本: 架空の会社の「Web の資料請求から提案書の送付まで」（To-Be）
+# 業務・会社・システム名はすべて架空。記法の使い方を一通り含む:
+#  - 開始（見込み客のきっかけ）→ 見込み客の端末操作 → 自動処理 → 担当が気づく手段（通知メール）
+#  - 作業の3種類（手作業 manual / 端末操作 sysop / 自動処理 auto）
+#  - システムの3種類（アプリ app / DB db / ファイル保管 file）と CRUD、システム連携（青）
+#  - 判断（出口すべてにラベル）、条件で加わる承認、帳票の添付、メール記号
+#  - 終了は2つ（商談にならない場合は別の終わり方になるため）
+
+# ヘッダ表: 行と項目（項目名と値）を自由に決められる。不要なら header ごと消す
+header:
+  rows:
+    - - {label: 業務名, value: 資料請求から提案まで（To-Be）, label_w: 0.9}
+      - {label: 作成日, value: 2026/12/12, label_w: 0.7, w: 1.0}
+      - {label: 版数, value: "1.0", label_w: 0.6, w: 0.5}
+      - {label: ページ, value: "{page}/{pages}", label_w: 0.6, w: 0.5}
+lane_header: 担当   # レーン名の列の見出し
+
+lanes:
+  - {id: CUS, label: 見込み客}
+  - {id: IS, label: "インサイド\nセールス"}
+  - {id: SAL, label: 営業担当}
+  - {id: MGR, label: "営業\nマネージャー"}
+  - {id: SYS, label: システム, weight: 0.9, node_dy: -0.2, system: true}
+
+phases:
+  - {name: 資料請求・初回対応（随時）, cols: 16}
+  - {name: 商談化（随時）, cols: 16}
+  - {name: 提案（随時）, cols: 16}
+
+nodes:
+  # ---- フェーズ1: 資料請求・初回対応
+  - {id: start, type: start, text: "製品に\n関心を持つ", lane: CUS, phase: 1, col: 1.6}
+  - {id: form, type: sysop, text: "資料請求\nフォームを送信", lane: CUS, phase: 1, col: 5.0, uses: [{store: web, crud: C}]}
+  - {id: web, type: app, text: Webサイト, lane: SYS, phase: 1, col: 1.8}
+  - {id: lead, type: auto, text: "リードを\n登録", sys: MA, lane: SYS, phase: 1, col: 8.0, uses: [{store: ma, crud: C}]}
+  - {id: ma, type: app, text: MAツール, lane: SYS, phase: 1, col: 12.5}
+  - {id: check, type: sysop, text: "リード情報を\n確認", lane: IS, phase: 1, col: 8.0, uses: [{store: ma, crud: R}]}
+  - {id: hear, type: manual, text: "電話で\nニーズを聞く", lane: IS, phase: 1, col: 12.5}
+
+  # ---- フェーズ2: 商談化
+  - {id: judge, type: decision, text: "商談に\nなりそう？", lane: IS, phase: 2, col: 2.2, dy: -0.15}
+  - {id: deal, type: sysop, text: "商談を\n登録", lane: IS, phase: 2, col: 7.0, dy: -0.15, uses: [{store: sfa, crud: C}]}
+  - {id: sfa, type: app, text: SFA, with: deal, lane: SYS}
+  - {id: nurture, type: sysop, text: "育成リストに\n登録", lane: IS, phase: 2, col: 7.0, dy: 0.3, badge_side: right, uses: [{store: ma, crud: U}]}
+  - {id: end_n, type: end, text: "育成対象に\n登録完了", lane: IS, phase: 2, col: 10.5, dy: 0.3}
+  - {id: cdb, type: db, text: 顧客DB, lane: SYS, phase: 2, col: 13.5}
+  - {id: assign, type: sysop, text: "商談内容を\n確認", lane: SAL, phase: 2, col: 13.5, uses: [{store: sfa, crud: R}]}
+
+  # ---- フェーズ3: 提案
+  - {id: make, type: sysop, text: "提案書を\n作成", lane: SAL, phase: 3, col: 2.0, uses: [{store: share, crud: C}]}
+  - {id: teian_doc, type: document, text: "提案書\n(PowerPoint)", attach: make, w: 0.75}
+  - {id: share, type: file, text: 共有フォルダ, with: make, lane: SYS}
+  - {id: disc, type: decision, text: "値引き\nあり？", lane: SAL, phase: 3, col: 6.5}
+  - {id: approve, type: sysop, text: "値引きを\n承認", lane: MGR, phase: 3, col: 9.5, uses: [{store: sfa, crud: U}]}
+  - {id: send, type: manual, text: "提案書を\n送付", lane: SAL, phase: 3, col: 12.0}
+  - {id: end, type: end, text: "提案書を\n受領", lane: CUS, phase: 3, col: 14.5}
+
+edges:
+  # フェーズ1
+  - {from: start, to: form, ports: right-left}
+  - {from: form, to: lead, ports: bottom-left, text: 送信で起動}
+  - {from: lead, to: check, ports: top-bottom, mail: {text: リード通知(MA)}}
+  - {from: check, to: hear, ports: right-left}
+  - {from: hear, to: judge, ports: right-left}
+  # フェーズ2
+  - {from: judge, to: deal, ports: right-left, label: 有}
+  - {from: judge, to: nurture, ports: bottom-left, label: 無}
+  - {from: nurture, to: end_n, ports: right-left}
+  - {from: ma, to: sfa, ports: right-left, kind: integration, text: API連携, text_side: below}
+  - {from: sfa, to: cdb, ports: right-left, kind: integration, text: 日次バッチ, text_side: below}
+  - {from: deal, to: assign, ports: right-top, mail: {text: 商談割当通知(SFA)}}
+  # フェーズ3
+  - {from: assign, to: make, ports: right-left}
+  - {from: make, to: disc, ports: right-left}
+  - {from: disc, to: approve, ports: bottom-left, label: 有, mail: {text: 承認依頼(SFA)}}
+  - {from: disc, to: send, ports: right-left, label: 無}
+  - {from: approve, to: send, ports: right-bottom, mail: {text: 承認通知(SFA)}}
+  - {from: send, to: end, ports: right-bottom, mail: {text: 提案書}}

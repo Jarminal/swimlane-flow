@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swimlane-flow"
+version = "0.1.0"
+description = "業務フローのスイムレーン図を YAML から編集可能な PowerPoint にする（Agent Skill / CLI）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Jarminal Co., Ltd." }]
+dependencies = ["python-pptx>=1.0.2", "pyyaml>=6.0"]
+
+[project.urls]
+Homepage = "https://www.jarminal.com/"
+Repository = "https://github.com/Jarminal/swimlane-flow"
+
+[project.scripts]
+swimlane-flow = "swimlane:main"
+
+[tool.setuptools]
+package-dir = { "" = "scripts" }
+py-modules = ["swimlane"]
